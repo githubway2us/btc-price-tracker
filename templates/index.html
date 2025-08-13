@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Real-Time BTC & ETH Prices Comparison</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        #medians {
+            text-align: center;
+            font-size: 1.2em;
+            margin: 10px 0;
+            color: #333;
+        }
+        #countdown {
+            text-align: center;
+            font-size: 1.2em;
+            margin: 10px 0;
+            color: #007bff;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background-color: white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #007bff;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .error {
+            color: red;
+        }
+        .success {
+            color: green;
+        }
+        .below-median {
+            color: red;
+        }
+        .above-median {
+            color: green;
+        }
+    </style>
+</head>
+<body>
+    <h1>Real-Time BTC & ETH Prices Comparison</h1>
+    <div id="medians">BTC Median: N/A | ETH Median: N/A</div>
+    <div id="countdown">Next update in: 60 seconds</div>
+    <table id="price-table">
+        <tr>
+            <th>Exchange</th>
+            <th>BTC Price (USD)</th>
+            <th>BTC Diff (USD)</th>
+            <th>BTC Diff (%)</th>
+            <th>ETH Price (USD)</th>
+            <th>ETH Diff (USD)</th>
+            <th>ETH Diff (%)</th>
+            <th>Timestamp</th>
+            <th>Status</th>
+        </tr>
+    </table>
+    <script>
+        const socket = io({
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000
+        });
+
+        let countdown = 60;
+        let countdownInterval;
+
+        function startCountdown() {
+            clearInterval(countdownInterval);
+            countdown = 60;
+            const countdownElement = document.getElementById('countdown');
+            countdownElement.textContent = `Next update in: ${countdown} seconds`;
+            
+            countdownInterval = setInterval(() => {
+                countdown--;
+                if (countdown <= 0) {
+                    countdown = 60;
+                }
+                countdownElement.textContent = `Next update in: ${countdown} seconds`;
+            }, 1000);
+        }
+
+        socket.on('connect', () => {
+            console.log('Connected to server');
+            startCountdown();
+        });
+
+        socket.on('price_update', (data) => {
+            const table = document.getElementById('price-table');
+            table.innerHTML = `
+                <tr>
+                    <th>Exchange</th>
+                    <th>BTC Price (USD)</th>
+                    <th>BTC Diff (USD)</th>
+                    <th>BTC Diff (%)</th>
+                    <th>ETH Price (USD)</th>
+                    <th>ETH Diff (USD)</th>
+                    <th>ETH Diff (%)</th>
+                    <th>Timestamp</th>
+                    <th>Status</th>
+                </tr>`;
+            
+            // อัปเดต median
+            const mediansElement = document.getElementById('medians');
+            mediansElement.textContent = `BTC Median: ${data.btc_median ? `$${data.btc_median.toFixed(2)}` : 'N/A'} | ETH Median: ${data.eth_median ? `$${data.eth_median.toFixed(2)}` : 'N/A'}`;
+            
+            // อัปเดตตาราง
+            data.prices.forEach(item => {
+                const row = table.insertRow();
+                row.insertCell().textContent = item.exchange;
+                
+                // BTC Price
+                const btcPriceCell = row.insertCell();
+                btcPriceCell.textContent = item.btc_price ? `$${item.btc_price.toFixed(2)}` : 'N/A';
+                if (item.btc_diff !== null) {
+                    btcPriceCell.className = item.btc_diff < 0 ? 'below-median' : 'above-median';
+                }
+                
+                // BTC Diff
+                const btcDiffCell = row.insertCell();
+                btcDiffCell.textContent = item.btc_diff !== null ? `${item.btc_diff >= 0 ? '+' : ''}${item.btc_diff.toFixed(2)}` : 'N/A';
+                if (item.btc_diff !== null) {
+                    btcDiffCell.className = item.btc_diff < 0 ? 'below-median' : 'above-median';
+                }
+                
+                // BTC Diff %
+                const btcDiffPercentCell = row.insertCell();
+                btcDiffPercentCell.textContent = item.btc_diff_percent !== null ? `${item.btc_diff_percent >= 0 ? '+' : ''}${item.btc_diff_percent.toFixed(2)}%` : 'N/A';
+                if (item.btc_diff_percent !== null) {
+                    btcDiffPercentCell.className = item.btc_diff_percent < 0 ? 'below-median' : 'above-median';
+                }
+                
+                // ETH Price
+                const ethPriceCell = row.insertCell();
+                ethPriceCell.textContent = item.eth_price ? `$${item.eth_price.toFixed(2)}` : 'N/A';
+                if (item.eth_diff !== null) {
+                    ethPriceCell.className = item.eth_diff < 0 ? 'below-median' : 'above-median';
+                }
+                
+                // ETH Diff
+                const ethDiffCell = row.insertCell();
+                ethDiffCell.textContent = item.eth_diff !== null ? `${item.eth_diff >= 0 ? '+' : ''}${item.eth_diff.toFixed(2)}` : 'N/A';
+                if (item.eth_diff !== null) {
+                    ethDiffCell.className = item.eth_diff < 0 ? 'below-median' : 'above-median';
+                }
+                
+                // ETH Diff %
+                const ethDiffPercentCell = row.insertCell();
+                ethDiffPercentCell.textContent = item.eth_diff_percent !== null ? `${item.eth_diff_percent >= 0 ? '+' : ''}${item.eth_diff_percent.toFixed(2)}%` : 'N/A';
+                if (item.eth_diff_percent !== null) {
+                    ethDiffPercentCell.className = item.eth_diff_percent < 0 ? 'below-median' : 'above-median';
+                }
+                
+                row.insertCell().textContent = item.timestamp;
+                const statusCell = row.insertCell();
+                statusCell.textContent = item.status === 'error' ? `Error: ${item.error}` : 'OK';
+                statusCell.className = item.status === 'error' ? 'error' : 'success';
+            });
+            startCountdown();
+        });
+
+        socket.on('connect_error', (error) => {
+            console.error('Connection error:', error);
+            alert('Failed to connect to server. Retrying...');
+            clearInterval(countdownInterval);
+            document.getElementById('countdown').textContent = 'Disconnected. Reconnecting...';
+        });
+
+        socket.on('disconnect', () => {
+            console.log('Disconnected from server');
+            alert('Disconnected from server. Attempting to reconnect...');
+            clearInterval(countdownInterval);
+            document.getElementById('countdown').textContent = 'Disconnected. Reconnecting...';
+        });
+    </script>
+</body>
+</html>
